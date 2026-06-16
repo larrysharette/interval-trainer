@@ -23,6 +23,10 @@ export function MicDeviceSelect({
   onDeviceChange,
   disabled = false,
 }: MicDeviceSelectProps) {
+  if (devices.length === 0) {
+    return null
+  }
+
   return (
     <div className="flex w-full flex-col gap-1.5">
       <Label htmlFor="mic-device">Microphone</Label>

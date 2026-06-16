@@ -15,6 +15,7 @@ type AnswerGridProps<T extends string = string> = {
   correctAnswer: T | null
   phase: "idle" | "playing" | "correct"
   onSelect: (answer: T) => void
+  isInputLocked?: boolean
 }
 
 export function AnswerGrid<T extends string>({
@@ -23,13 +24,20 @@ export function AnswerGrid<T extends string>({
   correctAnswer,
   phase,
   onSelect,
+  isInputLocked = false,
 }: AnswerGridProps<T>) {
+  const isRoundComplete = phase === "correct"
+
   return (
-    <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
+    <div
+      className={cn(
+        "grid grid-cols-3 gap-2 sm:grid-cols-4",
+        isInputLocked && "pointer-events-none opacity-50"
+      )}
+    >
       {options.map((option) => {
         const isWrong = disabledAnswers.has(option.id)
         const isCorrect = correctAnswer === option.id
-        const isRoundComplete = phase === "correct"
 
         return (
           <Button
@@ -41,7 +49,7 @@ export function AnswerGrid<T extends string>({
               isCorrect &&
                 "border-green-600 bg-green-600/15 text-green-700 hover:bg-green-600/20 dark:text-green-400"
             )}
-            disabled={isWrong || isRoundComplete}
+            disabled={isWrong || isRoundComplete || isInputLocked}
             title={option.label}
             onClick={() => onSelect(option.id)}
           >

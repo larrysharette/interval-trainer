@@ -2,23 +2,20 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react"
 
-import {
-  MicInputSettings,
-  useMicInputSelection,
-} from "@/components/tuner/mic-input-settings"
-import { MicPermissionPrompt } from "@/components/tuner/mic-permission-prompt"
+import { MicAccessGate } from "@/components/tuner/mic-access-gate"
+import { MicInputSettings } from "@/components/tuner/mic-input-settings"
 import { NotePickerGrid } from "@/components/playground/note-picker-grid"
 import { SingGradePanel } from "@/components/playground/sing-grade-panel"
+import { RootNoteSelect } from "@/components/training/root-note-select"
 import { Button } from "@/components/ui/button"
-import { Label } from "@/components/ui/label"
 import { Separator } from "@/components/ui/separator"
-import { Switch } from "@/components/ui/switch"
 import { useAudioPlayer } from "@/hooks/use-audio-player"
+import { useMicAccess } from "@/hooks/use-mic-access"
 import { usePitchDetector } from "@/hooks/use-pitch-detector"
 import { useSingTargetGrader } from "@/hooks/use-sing-target-grader"
 import {
   DEFAULT_OCTAVE,
-  NOTES,
+  DEFAULT_ROOT_NOTE,
   noteToFrequency,
   type NoteName,
 } from "@/lib/audio/notes"
@@ -27,28 +24,23 @@ import { PauseIcon, PlayIcon, RotateCcwIcon } from "lucide-react"
 import { ButtonGroup } from "../ui/button-group"
 
 export function NotePlayground() {
+  const [rootNote, setRootNote] = useState<NoteName>(DEFAULT_ROOT_NOTE)
   const [selectedNote, setSelectedNote] = useState<NoteName | null>(null)
   const [continuousRef, setContinuousRef] = useState(false)
   const [singMode, setSingMode] = useState(true)
-  const [micEnabled, setMicEnabled] = useState(false)
 
   const { previewNote, playContinuousNote, stopContinuousNote } =
     useAudioPlayer()
 
-  const {
-    devices,
-    selectedDeviceId,
-    selectDevice,
-    markPermissionGranted,
-    refreshDevices,
-  } = useMicInputSelection()
+  const micAccess = useMicAccess()
 
   const targetFrequency = useMemo(() => {
     if (!selectedNote) return null
     return noteToFrequency(selectedNote, DEFAULT_OCTAVE)
   }, [selectedNote])
 
-  const pitchEnabled = singMode && micEnabled && selectedNote !== null
+  const pitchEnabled =
+    singMode && micAccess.isReady && selectedNote !== null
 
   const {
     reading,
@@ -56,12 +48,11 @@ export function NotePlayground() {
     cents,
     confidence,
     isListening,
-    error,
     restartMic,
   } = usePitchDetector({
     enabled: pitchEnabled,
     targetFrequency,
-    deviceId: selectedDeviceId || null,
+    deviceId: micAccess.selectedDeviceId || null,
   })
 
   const { phase, grade, liveSustainMs, isOnTarget, resetAttempt } =
@@ -87,16 +78,7 @@ export function NotePlayground() {
 
   const handleSingToggle = useCallback((checked: boolean) => {
     setSingMode(checked)
-    if (!checked) {
-      setMicEnabled(false)
-    }
   }, [])
-
-  const handleEnableMic = useCallback(() => {
-    setMicEnabled(true)
-    markPermissionGranted()
-    void refreshDevices()
-  }, [markPermissionGranted, refreshDevices])
 
   useEffect(() => {
     if (!continuousRef || !selectedNote) {
@@ -120,6 +102,7 @@ export function NotePlayground() {
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-end gap-4">
+        <RootNoteSelect value={rootNote} onChange={setRootNote} />
         <ButtonGroup>
           <Toggle
             pressed={continuousRef}
@@ -143,7 +126,7 @@ export function NotePlayground() {
       </div>
 
       <NotePickerGrid
-        notes={NOTES}
+        rootNote={rootNote}
         selectedNote={selectedNote}
         onSelect={handleSelectNote}
       />
@@ -151,14 +134,16 @@ export function NotePlayground() {
       {singMode ? (
         <>
           <Separator />
-          {!micEnabled ? (
-            <MicPermissionPrompt onEnable={handleEnableMic} error={error} />
-          ) : (
-            <>
+          <MicAccessGate
+            status={micAccess.status}
+            error={micAccess.error}
+            onRequestAccess={() => void micAccess.requestAccess()}
+          >
+            <div className="flex flex-col gap-4">
               <MicInputSettings
-                devices={devices}
-                selectedDeviceId={selectedDeviceId}
-                onDeviceChange={selectDevice}
+                devices={micAccess.devices}
+                selectedDeviceId={micAccess.selectedDeviceId}
+                onDeviceChange={micAccess.selectDevice}
                 onRestart={restartMic}
                 isListening={isListening}
               />
@@ -180,8 +165,8 @@ export function NotePlayground() {
                   Select a note above to start a sing attempt.
                 </p>
               )}
-            </>
-          )}
+            </div>
+          </MicAccessGate>
         </>
       ) : null}
     </div>

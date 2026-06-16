@@ -2,8 +2,8 @@
 
 import { useMemo, useState } from "react"
 
-import { MicInputSettings, useMicInputSelection } from "@/components/tuner/mic-input-settings"
-import { MicPermissionPrompt } from "@/components/tuner/mic-permission-prompt"
+import { MicAccessGate } from "@/components/tuner/mic-access-gate"
+import { MicInputSettings } from "@/components/tuner/mic-input-settings"
 import { PitchReadout } from "@/components/tuner/pitch-readout"
 import { TunerGauge } from "@/components/tuner/tuner-gauge"
 import {
@@ -23,6 +23,8 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
+import { Alert, AlertDescription } from "@/components/ui/alert"
+import { useMicAccess } from "@/hooks/use-mic-access"
 import { usePitchDetector } from "@/hooks/use-pitch-detector"
 import { formatNoteLabel } from "@/lib/audio/pitch"
 import {
@@ -33,16 +35,9 @@ import {
 } from "@/lib/audio/notes"
 
 export function TunerSection() {
-  const [micEnabled, setMicEnabled] = useState(false)
   const [targetEnabled, setTargetEnabled] = useState(false)
   const [targetNote, setTargetNote] = useState<NoteName>("A")
-  const {
-    devices,
-    selectedDeviceId,
-    selectDevice,
-    markPermissionGranted,
-    refreshDevices,
-  } = useMicInputSelection()
+  const micAccess = useMicAccess()
 
   const targetFrequency = useMemo(() => {
     if (!targetEnabled) return null
@@ -58,41 +53,38 @@ export function TunerSection() {
     error,
     restartMic,
   } = usePitchDetector({
-    enabled: micEnabled,
+    enabled: micAccess.isReady,
     targetFrequency,
-    deviceId: selectedDeviceId || null,
+    deviceId: micAccess.selectedDeviceId || null,
   })
 
   const targetLabel = targetEnabled ? formatNoteLabel(targetNote) : null
-
-  const handleEnableMic = () => {
-    setMicEnabled(true)
-    markPermissionGranted()
-    void refreshDevices()
-  }
 
   return (
     <Card>
       <CardHeader>
         <CardTitle>Tuner</CardTitle>
         <CardDescription>
-          Real-time pitch detection powered by Aubio YinFFT. Choose your
-          microphone below, then enable access. Use headphones to avoid feedback.
+          Real-time pitch detection powered by Aubio YinFFT. Enable your
+          microphone, choose an input device, and use headphones to avoid
+          feedback.
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-6">
-        <MicInputSettings
-          devices={devices}
-          selectedDeviceId={selectedDeviceId}
-          onDeviceChange={selectDevice}
-          isListening={isListening}
-          onRestart={(deviceId) => void restartMic(deviceId || null)}
-        />
+        <MicAccessGate
+          status={micAccess.status}
+          error={micAccess.error}
+          onRequestAccess={() => void micAccess.requestAccess()}
+        >
+          <div className="flex flex-col gap-6">
+            <MicInputSettings
+              devices={micAccess.devices}
+              selectedDeviceId={micAccess.selectedDeviceId}
+              onDeviceChange={micAccess.selectDevice}
+              isListening={isListening}
+              onRestart={(deviceId) => void restartMic(deviceId || null)}
+            />
 
-        {!micEnabled ? (
-          <MicPermissionPrompt error={error} onEnable={handleEnableMic} />
-        ) : (
-          <>
             <div className="flex items-center justify-between gap-3">
               <div className="flex flex-col gap-1">
                 <Label htmlFor="target-mode">Target note mode</Label>
@@ -140,10 +132,12 @@ export function TunerSection() {
             <TunerGauge cents={cents} hasSignal={Boolean(reading)} />
 
             {!isListening && error ? (
-              <MicPermissionPrompt error={error} onEnable={handleEnableMic} />
+              <Alert variant="destructive">
+                <AlertDescription>{error}</AlertDescription>
+              </Alert>
             ) : null}
-          </>
-        )}
+          </div>
+        </MicAccessGate>
       </CardContent>
     </Card>
   )

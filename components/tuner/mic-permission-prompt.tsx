@@ -8,20 +8,37 @@ import { Button } from "@/components/ui/button"
 type MicPermissionPromptProps = {
   onEnable: () => void
   error?: string | null
+  isLoading?: boolean
+  variant?: "prompt" | "denied"
 }
 
 export function MicPermissionPrompt({
   onEnable,
   error,
+  isLoading = false,
+  variant = "prompt",
 }: MicPermissionPromptProps) {
   return (
     <div className="flex flex-col gap-3">
-      <Alert>
+      <Alert variant={variant === "denied" ? "destructive" : "default"}>
         <MicIcon />
-        <AlertTitle>Microphone required</AlertTitle>
+        <AlertTitle>
+          {variant === "denied"
+            ? "Microphone access blocked"
+            : "Microphone required"}
+        </AlertTitle>
         <AlertDescription>
-          Enable your microphone to detect pitch in real time. HTTPS is required
-          in production.
+          {variant === "denied" ? (
+            <>
+              Allow microphone access in your browser settings, then try again.
+              Look for the mic icon in your address bar.
+            </>
+          ) : (
+            <>
+              Enable your microphone to detect pitch in real time. HTTPS is
+              required in production.
+            </>
+          )}
         </AlertDescription>
       </Alert>
       {error ? (
@@ -29,9 +46,13 @@ export function MicPermissionPrompt({
           <AlertDescription>{error}</AlertDescription>
         </Alert>
       ) : null}
-      <Button type="button" onClick={onEnable}>
+      <Button type="button" onClick={onEnable} disabled={isLoading}>
         <MicIcon data-icon="inline-start" />
-        Enable microphone
+        {isLoading
+          ? "Requesting access…"
+          : variant === "denied"
+            ? "Try again"
+            : "Enable microphone"}
       </Button>
     </div>
   )

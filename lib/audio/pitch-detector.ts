@@ -2,6 +2,7 @@ import type { Aubio } from "aubiojs"
 
 import {
   createMicAudioGraph,
+  formatMicError,
   requestMicrophone,
   stopMicrophoneStream,
 } from "./mic-manager"
@@ -125,6 +126,22 @@ export class PitchDetector {
     this.emit({ frequency, confidence, rms })
   }
 
+  private async cleanup(): Promise<void> {
+    this.silentStreak = 0
+    this.workletNode?.disconnect()
+    this.workletNode = null
+    this.pitch = null
+
+    if (this.audioContext) {
+      await this.audioContext.close().catch(() => undefined)
+      this.audioContext = null
+    }
+
+    stopMicrophoneStream(this.stream)
+    this.stream = null
+    this.emit(null)
+  }
+
   async start(options: PitchDetectorStartOptions = {}): Promise<void> {
     if (this.stream || this.starting) return
     this.starting = true
@@ -167,25 +184,16 @@ export class PitchDetector {
       silentGain.gain.value = 0
       this.workletNode.connect(silentGain)
       silentGain.connect(audioContext.destination)
+    } catch (error) {
+      await this.cleanup()
+      throw new Error(formatMicError(error))
     } finally {
       this.starting = false
     }
   }
 
   async stop(): Promise<void> {
-    this.silentStreak = 0
-    this.workletNode?.disconnect()
-    this.workletNode = null
-    this.pitch = null
-
-    if (this.audioContext) {
-      await this.audioContext.close().catch(() => undefined)
-      this.audioContext = null
-    }
-
-    stopMicrophoneStream(this.stream)
-    this.stream = null
-    this.emit(null)
+    await this.cleanup()
   }
 
   async restart(options: PitchDetectorStartOptions = {}): Promise<void> {

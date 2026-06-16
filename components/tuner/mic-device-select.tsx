@@ -23,8 +23,19 @@ export function MicDeviceSelect({
   onDeviceChange,
   disabled = false,
 }: MicDeviceSelectProps) {
-  if (devices.length === 0) {
-    return null
+  const selectableDevices = devices.filter(
+    (device, index, all) =>
+      device.deviceId.length > 0 &&
+      all.findIndex((candidate) => candidate.deviceId === device.deviceId) ===
+        index
+  )
+
+  if (selectableDevices.length === 0) {
+    return (
+      <p className="text-xs text-muted-foreground">
+        No microphones available. Grant access to choose an input device.
+      </p>
+    )
   }
 
   return (
@@ -43,7 +54,7 @@ export function MicDeviceSelect({
         <SelectContent>
           <SelectGroup>
             <SelectItem value="default">System default</SelectItem>
-            {devices.map((device, index) => (
+            {selectableDevices.map((device, index) => (
               <SelectItem key={device.deviceId} value={device.deviceId}>
                 {device.label || `Microphone ${index + 1}`}
               </SelectItem>
@@ -51,11 +62,6 @@ export function MicDeviceSelect({
           </SelectGroup>
         </SelectContent>
       </Select>
-      {devices.length > 0 && !devices.some((device) => device.label) ? (
-        <p className="text-xs text-muted-foreground">
-          Device names appear after microphone access is granted.
-        </p>
-      ) : null}
     </div>
   )
 }

@@ -15,16 +15,21 @@ import {
   type ChartConfig,
 } from "@/components/ui/chart"
 import { buildChartData } from "@/lib/training/stats"
+import type { TrainingRoundGrade } from "@/lib/training/grading"
 
 const chartConfig = {
-  wrongGuesses: {
-    label: "Wrong guesses",
+  roundAccuracy: {
+    label: "Round accuracy",
     color: "var(--chart-1)",
+  },
+  trendAccuracy: {
+    label: "Trend",
+    color: "var(--chart-2)",
   },
 } satisfies ChartConfig
 
 type RoundProgressChartProps = {
-  roundsHistory: number[]
+  roundsHistory: TrainingRoundGrade[]
 }
 
 export function RoundProgressChart({ roundsHistory }: RoundProgressChartProps) {
@@ -53,20 +58,43 @@ export function RoundProgressChart({ roundsHistory }: RoundProgressChartProps) {
           tickLine={false}
           axisLine={false}
           tickMargin={8}
-          allowDecimals={false}
+          domain={[0, 100]}
           label={{
-            value: "Wrong guesses",
+            value: "Round accuracy",
             angle: -90,
             position: "insideLeft",
           }}
         />
-        <ChartTooltip content={<ChartTooltipContent />} />
+        <ChartTooltip
+          content={
+            <ChartTooltipContent
+              formatter={(value, name, item) => {
+                if (name === "roundAccuracy") {
+                  const grade = item.payload?.letterGrade
+                  return [
+                    `${value}${grade ? ` (${grade})` : ""}`,
+                    "Round accuracy",
+                  ]
+                }
+                return [value, "Trend"]
+              }}
+            />
+          }
+        />
         <Line
           type="monotone"
-          dataKey="wrongGuesses"
-          stroke="var(--color-wrongGuesses)"
+          dataKey="roundAccuracy"
+          stroke="var(--color-roundAccuracy)"
           strokeWidth={2}
           dot={{ r: 3 }}
+        />
+        <Line
+          type="monotone"
+          dataKey="trendAccuracy"
+          stroke="var(--color-trendAccuracy)"
+          strokeWidth={2}
+          strokeDasharray="6 4"
+          dot={false}
         />
       </LineChart>
     </ChartContainer>

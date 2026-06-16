@@ -2,27 +2,39 @@
 
 import { Badge } from "@/components/ui/badge"
 import { cn } from "@/lib/utils"
-import { computeRecentAvgWrongPerRound } from "@/lib/training/stats"
+import { computeRecentAvgRoundAccuracy } from "@/lib/training/stats"
 import type { TrainingStats } from "@/hooks/use-training-game"
 
 type StatsPanelProps = {
   stats: TrainingStats
 }
 
+function gradeBadgeVariant(
+  letter: NonNullable<TrainingStats["overallGrade"]>["letterGrade"]
+): "default" | "secondary" | "destructive" | "outline" {
+  if (letter === "A" || letter === "B") return "default"
+  if (letter === "C" || letter === "D") return "secondary"
+  return "destructive"
+}
+
 export function StatsPanel({ stats }: StatsPanelProps) {
-  const recentAvg = computeRecentAvgWrongPerRound(stats.roundsHistory, 5)
-  const showTrend = recentAvg !== null
-  const isImproving = showTrend && recentAvg < stats.avgWrongPerRound
-  const isDeclining = showTrend && recentAvg > stats.avgWrongPerRound
+  const recentAvg = computeRecentAvgRoundAccuracy(stats.roundsHistory, 5)
+  const showTrend = recentAvg !== null && stats.roundsHistory.length > 0
+  const isImproving = showTrend && recentAvg > stats.avgRoundAccuracy
+  const isDeclining = showTrend && recentAvg < stats.avgRoundAccuracy
 
   return (
     <div className="flex flex-wrap gap-2">
-      <Badge variant="secondary">Correct: {stats.totalCorrect}</Badge>
-      <Badge variant="secondary">Wrong: {stats.totalWrong}</Badge>
-      <div className="flex flex-wrap items-center gap-2">
-        <Badge variant="secondary">
-          Avg wrong/round: {stats.avgWrongPerRound.toFixed(1)}
+      {stats.overallGrade ? (
+        <Badge variant={gradeBadgeVariant(stats.overallGrade.letterGrade)}>
+          Overall: {stats.overallGrade.letterGrade} (
+          {stats.overallGrade.compositeScore})
         </Badge>
+      ) : null}
+      <Badge variant="secondary">
+        Avg round: {stats.avgRoundAccuracy.toFixed(1)}
+      </Badge>
+      <div className="flex flex-wrap items-center gap-2">
         {showTrend ? (
           <Badge
             variant="secondary"
@@ -40,6 +52,8 @@ export function StatsPanel({ stats }: StatsPanelProps) {
       <Badge variant="secondary">
         Accuracy: {stats.accuracy.toFixed(1)}%
       </Badge>
+      <Badge variant="outline">Correct: {stats.totalCorrect}</Badge>
+      <Badge variant="outline">Wrong: {stats.totalWrong}</Badge>
     </div>
   )
 }

@@ -35,4 +35,4 @@ export function MicInputSettings({
   )
 }
 
-export { useAudioInputDevices as useMicInputSelection }
+export { useMicAccess as useMicInputSelection } from "@/hooks/use-mic-access"

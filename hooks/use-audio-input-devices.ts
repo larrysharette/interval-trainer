@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react"
 
 import {
   getPreferredMicDeviceId,
+  hasMicPermission,
   listAudioInputDevices,
   setPreferredMicDeviceId,
 } from "@/lib/audio/mic-manager"
@@ -17,7 +18,7 @@ export function useAudioInputDevices() {
     const inputs = await listAudioInputDevices()
     setDevices(inputs)
 
-    if (inputs.some((device) => device.label.length > 0)) {
+    if (hasMicPermission(inputs)) {
       setHasPermission(true)
     }
 
@@ -45,17 +46,11 @@ export function useAudioInputDevices() {
     setPreferredMicDeviceId(deviceId)
   }, [])
 
-  const markPermissionGranted = useCallback(() => {
-    setHasPermission(true)
-    void refreshDevices()
-  }, [refreshDevices])
-
   return {
     devices,
     selectedDeviceId,
     selectDevice,
     refreshDevices,
     hasPermission,
-    markPermissionGranted,
   }
 }

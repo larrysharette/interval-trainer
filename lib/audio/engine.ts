@@ -107,12 +107,11 @@ export async function playMelodicInterval(
   second: NoteName,
   octave: number,
   secondOctave = octave,
-  noteDurationMs = 600,
-  gapMs = 400
+  noteDurationMs = 600
 ) {
   const context = await ensureAudioContext()
   const now = context.currentTime
-  const gapSeconds = gapMs / 1000
+  const noteDurationSeconds = noteDurationMs / 1000
 
   playTone(
     context,
@@ -124,7 +123,7 @@ export async function playMelodicInterval(
     context,
     noteToFrequency(second, secondOctave),
     noteDurationMs,
-    now + noteDurationMs / 1000 + gapSeconds
+    now + noteDurationSeconds
   )
 }
 

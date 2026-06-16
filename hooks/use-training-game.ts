@@ -2,21 +2,33 @@
 
 import { useCallback, useEffect, useRef, useState } from "react"
 
+import type { GuessDirection } from "@/lib/training/distance"
+import { MAX_SEMITONE_DISTANCE } from "@/lib/training/distance"
 import {
-  computeAccuracy,
-  computeAvgWrongPerRound,
+  computeTrainingRoundGrade,
+  computeWeightedOverallGrade,
+  type TrainingOverallGrade,
+  type TrainingRoundGrade,
+} from "@/lib/training/grading"
+import {
+  computeAvgRoundAccuracy,
+  computeDistanceWeightedAccuracy,
+  type GuessContribution,
 } from "@/lib/training/stats"
 
-export type Difficulty = "easy" | "hard"
+export type Difficulty = "easy" | "medium" | "hard"
 export type AutoRepeat = "off" | "2" | "3" | "5" | "10" | "continuous"
 export type TrainingPhase = "idle" | "playing" | "correct"
+
+export const WRONG_GUESS_COOLDOWN_MS = 2500
 
 export type TrainingStats = {
   totalCorrect: number
   totalWrong: number
-  roundsHistory: number[]
+  roundsHistory: TrainingRoundGrade[]
   accuracy: number
-  avgWrongPerRound: number
+  avgRoundAccuracy: number
+  overallGrade: TrainingOverallGrade | null
 }
 
 type UseTrainingGameOptions<TAnswer extends string, TQuestion> = {
@@ -26,6 +38,10 @@ type UseTrainingGameOptions<TAnswer extends string, TQuestion> = {
   playPreview: (answer: TAnswer, question: TQuestion) => Promise<void>
   playQuestionContinuous?: (question: TQuestion) => Promise<void>
   stopQuestionContinuous?: () => void
+  getGuessDistance: (guess: TAnswer, target: TAnswer) => number
+  getGuessDirection: (guess: TAnswer, target: TAnswer) => GuessDirection
+  playWrongPreview?: (guess: TAnswer, question: TQuestion) => Promise<void>
+  maxGuessDistance?: number
 }
 
 export function useTrainingGame<TAnswer extends string, TQuestion>({
@@ -35,6 +51,10 @@ export function useTrainingGame<TAnswer extends string, TQuestion>({
   playPreview,
   playQuestionContinuous,
   stopQuestionContinuous,
+  getGuessDistance,
+  getGuessDirection,
+  playWrongPreview,
+  maxGuessDistance = MAX_SEMITONE_DISTANCE,
 }: UseTrainingGameOptions<TAnswer, TQuestion>) {
   const [question, setQuestion] = useState<TQuestion | null>(null)
   const [targetAnswer, setTargetAnswer] = useState<TAnswer | null>(null)
@@ -47,26 +67,45 @@ export function useTrainingGame<TAnswer extends string, TQuestion>({
   const [autoRepeat, setAutoRepeat] = useState<AutoRepeat>("off")
   const [totalCorrect, setTotalCorrect] = useState(0)
   const [totalWrong, setTotalWrong] = useState(0)
-  const [roundsHistory, setRoundsHistory] = useState<number[]>([])
+  const [roundsHistory, setRoundsHistory] = useState<TrainingRoundGrade[]>([])
+  const [lastRoundGrade, setLastRoundGrade] = useState<TrainingRoundGrade | null>(
+    null
+  )
+  const [lastClue, setLastClue] = useState<GuessDirection | null>(null)
+  const [isGuessCooldown, setIsGuessCooldown] = useState(false)
+  const [guessContributions, setGuessContributions] = useState<
+    GuessContribution[]
+  >([])
 
-  const wrongThisRoundRef = useRef(0)
+  const wrongGuessesThisRoundRef = useRef<{ distance: number }[]>([])
+  const roundStartMsRef = useRef<number>(Date.now())
   const questionRef = useRef<TQuestion | null>(null)
   const autoRepeatRef = useRef(autoRepeat)
   const advanceTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const guessCooldownTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(
+    null
+  )
+  const isGuessCooldownRef = useRef(false)
 
   const generateQuestionRef = useRef(generateQuestion)
   const getTargetAnswerRef = useRef(getTargetAnswer)
   const playQuestionRef = useRef(playQuestion)
   const playPreviewRef = useRef(playPreview)
+  const playWrongPreviewRef = useRef(playWrongPreview)
   const playQuestionContinuousRef = useRef(playQuestionContinuous)
   const stopQuestionContinuousRef = useRef(stopQuestionContinuous)
+  const getGuessDistanceRef = useRef(getGuessDistance)
+  const getGuessDirectionRef = useRef(getGuessDirection)
 
   generateQuestionRef.current = generateQuestion
   getTargetAnswerRef.current = getTargetAnswer
   playQuestionRef.current = playQuestion
   playPreviewRef.current = playPreview
+  playWrongPreviewRef.current = playWrongPreview
   playQuestionContinuousRef.current = playQuestionContinuous
   stopQuestionContinuousRef.current = stopQuestionContinuous
+  getGuessDistanceRef.current = getGuessDistance
+  getGuessDirectionRef.current = getGuessDirection
   autoRepeatRef.current = autoRepeat
 
   const clearAdvanceTimeout = useCallback(() => {
@@ -76,23 +115,47 @@ export function useTrainingGame<TAnswer extends string, TQuestion>({
     }
   }, [])
 
+  const clearGuessCooldown = useCallback(() => {
+    if (guessCooldownTimeoutRef.current) {
+      clearTimeout(guessCooldownTimeoutRef.current)
+      guessCooldownTimeoutRef.current = null
+    }
+    isGuessCooldownRef.current = false
+    setIsGuessCooldown(false)
+  }, [])
+
+  const startGuessCooldown = useCallback(() => {
+    clearGuessCooldown()
+    isGuessCooldownRef.current = true
+    setIsGuessCooldown(true)
+    guessCooldownTimeoutRef.current = setTimeout(() => {
+      isGuessCooldownRef.current = false
+      setIsGuessCooldown(false)
+      guessCooldownTimeoutRef.current = null
+    }, WRONG_GUESS_COOLDOWN_MS)
+  }, [clearGuessCooldown])
+
   const stopContinuousPlayback = useCallback(() => {
     stopQuestionContinuousRef.current?.()
   }, [])
 
   const startNewRound = useCallback(() => {
     clearAdvanceTimeout()
+    clearGuessCooldown()
     stopContinuousPlayback()
 
     const nextQuestion = generateQuestionRef.current()
     const nextTarget = getTargetAnswerRef.current(nextQuestion)
 
-    wrongThisRoundRef.current = 0
+    wrongGuessesThisRoundRef.current = []
+    roundStartMsRef.current = Date.now()
     questionRef.current = nextQuestion
     setQuestion(nextQuestion)
     setTargetAnswer(nextTarget)
     setDisabledAnswers(new Set())
     setCorrectAnswer(null)
+    setLastClue(null)
+    setLastRoundGrade(null)
     setPhase("playing")
 
     if (autoRepeatRef.current === "continuous") {
@@ -101,15 +164,16 @@ export function useTrainingGame<TAnswer extends string, TQuestion>({
     }
 
     void playQuestionRef.current(nextQuestion)
-  }, [clearAdvanceTimeout, stopContinuousPlayback])
+  }, [clearAdvanceTimeout, clearGuessCooldown, stopContinuousPlayback])
 
   useEffect(() => {
     startNewRound()
     return () => {
       clearAdvanceTimeout()
+      clearGuessCooldown()
       stopContinuousPlayback()
     }
-  }, [startNewRound, clearAdvanceTimeout, stopContinuousPlayback])
+  }, [startNewRound, clearAdvanceTimeout, clearGuessCooldown, stopContinuousPlayback])
 
   const replayQuestion = useCallback(() => {
     if (!questionRef.current) return
@@ -154,26 +218,53 @@ export function useTrainingGame<TAnswer extends string, TQuestion>({
   }, [autoRepeat, phase, question, stopContinuousPlayback])
 
   const handleGuess = useCallback(
-    async (answer: TAnswer, options?: { skipPreview?: boolean }) => {
+    async (
+      answer: TAnswer,
+      options?: { skipPreview?: boolean; isSingSubmit?: boolean }
+    ) => {
       if (
         phase !== "playing" ||
         !question ||
         !targetAnswer ||
-        disabledAnswers.has(answer)
+        disabledAnswers.has(answer) ||
+        isGuessCooldownRef.current
       ) {
         return
       }
 
+      const isCorrect = answer === targetAnswer
+      const distance = isCorrect
+        ? 0
+        : getGuessDistanceRef.current(answer, targetAnswer)
+
       if (difficulty === "easy" && !options?.skipPreview) {
-        await playPreviewRef.current(answer, question)
+        if (options?.isSingSubmit && !isCorrect) {
+          await playWrongPreviewRef.current?.(answer, question)
+        } else if (!options?.isSingSubmit) {
+          await playPreviewRef.current(answer, question)
+        }
       }
 
-      if (answer === targetAnswer) {
+      if (isCorrect) {
         stopContinuousPlayback()
         setCorrectAnswer(answer)
         setPhase("correct")
         setTotalCorrect((prev) => prev + 1)
-        setRoundsHistory((prev) => [...prev, wrongThisRoundRef.current])
+        setLastClue(null)
+
+        const reactionTimeMs = Date.now() - roundStartMsRef.current
+        const roundGrade = computeTrainingRoundGrade({
+          wrongGuesses: wrongGuessesThisRoundRef.current,
+          reactionTimeMs,
+          maxDistance: maxGuessDistance,
+        })
+
+        setLastRoundGrade(roundGrade)
+        setRoundsHistory((prev) => [...prev, roundGrade])
+        setGuessContributions((prev) => [
+          ...prev,
+          { isCorrect: true, distance: 0 },
+        ])
 
         advanceTimeoutRef.current = setTimeout(() => {
           startNewRound()
@@ -181,9 +272,19 @@ export function useTrainingGame<TAnswer extends string, TQuestion>({
         return
       }
 
-      wrongThisRoundRef.current += 1
+      wrongGuessesThisRoundRef.current.push({ distance })
       setTotalWrong((prev) => prev + 1)
       setDisabledAnswers((prev) => new Set(prev).add(answer))
+      setGuessContributions((prev) => [
+        ...prev,
+        { isCorrect: false, distance },
+      ])
+
+      if (difficulty === "easy" || difficulty === "medium") {
+        setLastClue(getGuessDirectionRef.current(answer, targetAnswer))
+      }
+
+      startGuessCooldown()
     },
     [
       phase,
@@ -192,23 +293,31 @@ export function useTrainingGame<TAnswer extends string, TQuestion>({
       disabledAnswers,
       difficulty,
       startNewRound,
+      startGuessCooldown,
       stopContinuousPlayback,
+      maxGuessDistance,
     ]
   )
 
   const submitAnswer = useCallback(
     (answer: TAnswer) => {
-      void handleGuess(answer, { skipPreview: true })
+      void handleGuess(answer, { isSingSubmit: true })
     },
     [handleGuess]
   )
+
+  const overallGrade = computeWeightedOverallGrade(roundsHistory)
 
   const stats: TrainingStats = {
     totalCorrect,
     totalWrong,
     roundsHistory,
-    accuracy: computeAccuracy(totalCorrect, totalWrong),
-    avgWrongPerRound: computeAvgWrongPerRound(roundsHistory),
+    accuracy: computeDistanceWeightedAccuracy(
+      guessContributions,
+      maxGuessDistance
+    ),
+    avgRoundAccuracy: computeAvgRoundAccuracy(roundsHistory),
+    overallGrade,
   }
 
   return {
@@ -220,6 +329,9 @@ export function useTrainingGame<TAnswer extends string, TQuestion>({
     difficulty,
     autoRepeat,
     stats,
+    lastRoundGrade,
+    lastClue,
+    isGuessCooldown,
     setDifficulty,
     setAutoRepeat,
     handleGuess,

@@ -5,7 +5,9 @@ import { useCallback, useMemo, useState } from "react"
 import { AnswerGrid } from "@/components/training/answer-grid"
 import { RoundProgressChart } from "@/components/training/round-progress-chart"
 import { StatsPanel } from "@/components/training/stats-panel"
+import { TrainingClueBanner } from "@/components/training/training-clue-banner"
 import { TrainingControls } from "@/components/training/training-controls"
+import { TrainingGradePanel } from "@/components/training/training-grade-panel"
 import {
   Card,
   CardContent,
@@ -22,7 +24,12 @@ import {
   INTERVALS,
   type IntervalId,
 } from "@/lib/audio/intervals"
-import { DEFAULT_OCTAVE, randomNote, type NoteName } from "@/lib/audio/notes"
+import { DEFAULT_OCTAVE, DEFAULT_ROOT_NOTE, type NoteName } from "@/lib/audio/notes"
+import {
+  getIntervalDirection,
+  intervalDistance,
+  MAX_INTERVAL_SEMITONE_DISTANCE,
+} from "@/lib/training/distance"
 
 const INTERVAL_IDS = INTERVALS.map((interval) => interval.id)
 
@@ -51,6 +58,7 @@ export function IntervalTrainingSection() {
     "melodic"
   )
   const { playMelodic, playHarmonic } = useAudioPlayer()
+  const [rootNote, setRootNote] = useState<NoteName>(DEFAULT_ROOT_NOTE)
   const pickInterval = useRecentExclusionPicker(INTERVAL_IDS)
 
   const playInterval = useCallback(
@@ -70,22 +78,21 @@ export function IntervalTrainingSection() {
   )
 
   const generateQuestion = useCallback((): IntervalQuestion => {
-    const root = randomNote()
     const intervalId = pickInterval()
     const { first, second, secondOctave } = buildInterval(
-      root,
+      rootNote,
       intervalId,
       DEFAULT_OCTAVE
     )
 
     return {
-      root,
+      root: rootNote,
       intervalId,
       first,
       second,
       secondOctave,
     }
-  }, [pickInterval])
+  }, [pickInterval, rootNote])
 
   const getTargetAnswer = useCallback((question: IntervalQuestion) => {
     return question.intervalId
@@ -122,6 +129,11 @@ export function IntervalTrainingSection() {
       playQuestion,
       playPreview: (answer: IntervalId, question: IntervalQuestion) =>
         playPreview(answer, question.root),
+      getGuessDistance: (guess: IntervalId, target: IntervalId) =>
+        intervalDistance(guess, target),
+      getGuessDirection: (guess: IntervalId, target: IntervalId) =>
+        getIntervalDirection(guess, target),
+      maxGuessDistance: MAX_INTERVAL_SEMITONE_DISTANCE,
     }),
     [generateQuestion, getTargetAnswer, playQuestion, playPreview]
   )
@@ -133,6 +145,9 @@ export function IntervalTrainingSection() {
     difficulty,
     autoRepeat,
     stats,
+    lastRoundGrade,
+    lastClue,
+    isGuessCooldown,
     setDifficulty,
     setAutoRepeat,
     handleGuess,
@@ -144,8 +159,8 @@ export function IntervalTrainingSection() {
       <CardHeader>
         <CardTitle>Interval Training</CardTitle>
         <CardDescription>
-          Identify the interval between two notes. Choose melodic or harmonic
-          playback.
+          Identify the interval between two notes. Intervals are played from
+          your chosen root. Clues compare interval width, not individual notes.
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-6">
@@ -157,17 +172,26 @@ export function IntervalTrainingSection() {
           onDifficultyChange={setDifficulty}
           onPlaybackModeChange={setPlaybackMode}
           onReplay={replayQuestion}
+          rootNote={rootNote}
+          onRootNoteChange={setRootNote}
         />
 
         <Separator />
+
+        <TrainingClueBanner clue={lastClue} mode="interval" />
 
         <AnswerGrid
           options={INTERVAL_OPTIONS}
           disabledAnswers={disabledAnswers}
           correctAnswer={correctAnswer}
           phase={phase}
+          isInputLocked={isGuessCooldown}
           onSelect={handleGuess}
         />
+
+        {phase === "correct" && lastRoundGrade ? (
+          <TrainingGradePanel grade={lastRoundGrade} />
+        ) : null}
 
         <Separator />
 

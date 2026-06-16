@@ -13,6 +13,8 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import type { AutoRepeat, Difficulty } from "@/hooks/use-training-game"
+import { RootNoteSelect } from "./root-note-select"
+import { NoteName } from "@/lib/audio/notes"
 
 type TrainingControlsProps = {
   autoRepeat: AutoRepeat
@@ -22,6 +24,8 @@ type TrainingControlsProps = {
   onReplay: () => void
   playbackMode?: "melodic" | "harmonic"
   onPlaybackModeChange?: (value: "melodic" | "harmonic") => void
+  rootNote: NoteName
+  onRootNoteChange: (value: NoteName) => void
 }
 
 export function TrainingControls({
@@ -32,6 +36,8 @@ export function TrainingControls({
   onReplay,
   playbackMode,
   onPlaybackModeChange,
+  rootNote,
+  onRootNoteChange,
 }: TrainingControlsProps) {
   return (
     <div className="flex flex-col gap-4">
@@ -75,6 +81,7 @@ export function TrainingControls({
             <SelectContent>
               <SelectGroup>
                 <SelectItem value="easy">Easy</SelectItem>
+                <SelectItem value="medium">Medium</SelectItem>
                 <SelectItem value="hard">Hard</SelectItem>
               </SelectGroup>
             </SelectContent>
@@ -102,6 +109,8 @@ export function TrainingControls({
             </Select>
           </div>
         ) : null}
+
+        <RootNoteSelect value={rootNote} onChange={onRootNoteChange} />
       </div>
     </div>
   )

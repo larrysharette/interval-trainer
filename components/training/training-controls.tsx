@@ -40,8 +40,8 @@ export function TrainingControls({
   onRootNoteChange,
 }: TrainingControlsProps) {
   return (
-    <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-end gap-3">
+    <div className="flex flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-end">
+      <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end sm:gap-3">
         <Button type="button" variant="outline" onClick={onReplay}>
           <Volume2Icon data-icon="inline-start" />
           Play again

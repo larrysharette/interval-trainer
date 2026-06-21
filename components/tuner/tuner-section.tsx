@@ -9,9 +9,6 @@ import { TunerGauge } from "@/components/tuner/tuner-gauge"
 import {
   Card,
   CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
 } from "@/components/ui/card"
 import { Label } from "@/components/ui/label"
 import {
@@ -61,16 +58,8 @@ export function TunerSection() {
   const targetLabel = targetEnabled ? formatNoteLabel(targetNote) : null
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Tuner</CardTitle>
-        <CardDescription>
-          Real-time pitch detection powered by Aubio YinFFT. Enable your
-          microphone, choose an input device, and use headphones to avoid
-          feedback.
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-6">
+    <Card className="shadow-sm">
+      <CardContent className="flex flex-col gap-6 pt-(--card-spacing)">
         <MicAccessGate
           status={micAccess.status}
           error={micAccess.error}

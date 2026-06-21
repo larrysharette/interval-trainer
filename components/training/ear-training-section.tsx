@@ -4,12 +4,6 @@ import { useCallback, useMemo, useState } from "react"
 
 import { NotePickerGrid } from "@/components/playground/note-picker-grid"
 import { RoundProgressChart } from "@/components/training/round-progress-chart"
-import { RootNoteSelect } from "@/components/training/root-note-select"
-import {
-  SingModeToggle,
-  type InputMode,
-} from "@/components/training/sing-mode-toggle"
-import { SingTunerPanel } from "@/components/training/sing-tuner-panel"
 import { StatsPanel } from "@/components/training/stats-panel"
 import { TrainingClueBanner } from "@/components/training/training-clue-banner"
 import { TrainingControls } from "@/components/training/training-controls"
@@ -17,20 +11,11 @@ import { TrainingGradePanel } from "@/components/training/training-grade-panel"
 import {
   Card,
   CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
 } from "@/components/ui/card"
 import { Separator } from "@/components/ui/separator"
 import { useAudioPlayer } from "@/hooks/use-audio-player"
-import { useMicAccess } from "@/hooks/use-mic-access"
 import { useRecentExclusionPicker } from "@/hooks/use-recent-exclusion-picker"
-import { useSingAnswer } from "@/hooks/use-sing-answer"
 import { useTrainingGame } from "@/hooks/use-training-game"
-import { MicAccessGate } from "@/components/tuner/mic-access-gate"
-import { MicInputSettings } from "@/components/tuner/mic-input-settings"
-import { SingHoldSelect } from "@/components/training/sing-hold-select"
-import { useSingHoldSeconds } from "@/hooks/use-sing-hold-seconds"
 import {
   DEFAULT_OCTAVE,
   DEFAULT_ROOT_NOTE,
@@ -44,10 +29,7 @@ type EarQuestion = {
 }
 
 export function EarTrainingSection() {
-  const [inputMode, setInputMode] = useState<InputMode>("click")
   const [rootNote, setRootNote] = useState<NoteName>(DEFAULT_ROOT_NOTE)
-  const micAccess = useMicAccess()
-  const { holdSeconds, setHoldSeconds } = useSingHoldSeconds()
   const {
     playSingleNote,
     previewNote,
@@ -137,40 +119,12 @@ export function EarTrainingSection() {
     setDifficulty,
     setAutoRepeat,
     handleGuess,
-    submitAnswer,
     replayQuestion,
   } = useTrainingGame(gameOptions)
 
-  const singAnswer = useSingAnswer({
-    enabled:
-      inputMode === "sing" && phase === "playing" && micAccess.isReady,
-    deviceId: micAccess.selectedDeviceId || null,
-    holdSeconds,
-    onSubmit: (note) => submitAnswer(note),
-  })
-
-  const noteGrid = (
-    <NotePickerGrid
-      rootNote={rootNote}
-      disabledNotes={disabledAnswers}
-      correctNote={correctAnswer}
-      isRoundComplete={phase === "correct"}
-      isInputLocked={isGuessCooldown}
-      onSelect={handleGuess}
-    />
-  )
-
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Ear Training</CardTitle>
-        <CardDescription>
-          Identify the note you hear. The note grid is ordered from your chosen
-          root, so &quot;too high&quot; and &quot;too low&quot; clues match
-          left-to-right position.
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-6">
+    <Card className="shadow-sm">
+      <CardContent className="flex flex-col gap-6 pt-(--card-spacing)">
         <TrainingControls
           autoRepeat={autoRepeat}
           difficulty={difficulty}
@@ -181,55 +135,18 @@ export function EarTrainingSection() {
           onRootNoteChange={setRootNote}
         />
 
-        <SingModeToggle mode={inputMode} onModeChange={setInputMode} />
-
-        {inputMode === "sing" ? (
-          <MicAccessGate
-            status={micAccess.status}
-            error={micAccess.error}
-            onRequestAccess={() => void micAccess.requestAccess()}
-          >
-            <div className="flex items-center justify-between gap-4">
-              <MicInputSettings
-                devices={micAccess.devices}
-                selectedDeviceId={micAccess.selectedDeviceId}
-                onDeviceChange={micAccess.selectDevice}
-                isListening={singAnswer.isListening}
-                onRestart={(deviceId) =>
-                  void singAnswer.restartMic(deviceId || null)
-                }
-              />
-              <SingHoldSelect value={holdSeconds} onChange={setHoldSeconds} />
-            </div>
-          </MicAccessGate>
-        ) : null}
-
         <Separator />
 
         <TrainingClueBanner clue={lastClue} />
 
-        {inputMode === "sing" ? (
-          micAccess.isReady ? (
-            <SingTunerPanel
-              prompt="Sing the note you hear."
-              detectedNote={singAnswer.detectedNote}
-              frequency={singAnswer.reading?.frequency ?? null}
-              confidence={singAnswer.confidence}
-              cents={singAnswer.cents}
-              lockedNote={singAnswer.lockedNote}
-              isHoldingNote={singAnswer.isHoldingNote}
-              holdSecondsRemaining={singAnswer.holdSecondsRemaining}
-            />
-          ) : (
-            <p className="text-sm text-muted-foreground">
-              Enable your microphone to sing your answer.
-            </p>
-          )
-        ) : (
-          noteGrid
-        )}
-
-        {inputMode === "sing" ? noteGrid : null}
+        <NotePickerGrid
+          rootNote={rootNote}
+          disabledNotes={disabledAnswers}
+          correctNote={correctAnswer}
+          isRoundComplete={phase === "correct"}
+          isInputLocked={isGuessCooldown}
+          onSelect={handleGuess}
+        />
 
         {phase === "correct" && lastRoundGrade ? (
           <TrainingGradePanel grade={lastRoundGrade} />

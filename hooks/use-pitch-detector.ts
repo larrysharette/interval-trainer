@@ -6,7 +6,7 @@ import {
   PitchDetector,
   type PitchReading,
 } from "@/lib/audio/pitch-detector"
-import { PITCH_AVERAGE_WINDOW_MS, PITCH_UI_UPDATE_MS } from "@/lib/audio/pitch-config"
+import { PITCH_AVERAGE_WINDOW_MS, PITCH_UI_UPDATE_MS, RMS_SILENCE_THRESHOLD } from "@/lib/audio/pitch-config"
 import {
   centsFromTargetPitchClass,
   clampCents,
@@ -37,11 +37,13 @@ export function usePitchDetector({
   const deviceIdRef = useRef(deviceId)
   const rawSamplesRef = useRef<PitchSample[]>([])
   const lastConfidenceRef = useRef(0)
+  const lastRmsRef = useRef(0)
   const lastUiUpdateRef = useRef(0)
 
   deviceIdRef.current = deviceId
 
-  const applyAveragedReading = useCallback((confidence: number) => {
+  const applyAveragedReading = useCallback(
+    (confidence: number, rms: number) => {
     const now = performance.now()
     rawSamplesRef.current = rawSamplesRef.current.filter(
       (sample) => now - sample.timestamp <= AVERAGE_WINDOW_MS
@@ -55,13 +57,16 @@ export function usePitchDetector({
     }
 
     lastConfidenceRef.current = confidence
+    lastRmsRef.current = rms
     setReading({
       frequency: averaged,
       confidence: lastConfidenceRef.current,
-      rms: 0,
+      rms: lastRmsRef.current,
     })
     setDetectedNote(frequencyToNote(averaged))
-  }, [])
+  },
+  []
+)
 
   const startMic = useCallback(async (inputDeviceId?: string | null) => {
     setError(null)
@@ -87,6 +92,7 @@ export function usePitchDetector({
     setDetectedNote(null)
     rawSamplesRef.current = []
     lastConfidenceRef.current = 0
+    lastRmsRef.current = 0
   }, [])
 
   const restartMic = useCallback(async (inputDeviceId?: string | null) => {
@@ -123,28 +129,33 @@ export function usePitchDetector({
     const unsubscribe = PitchDetector.getShared().onPitch((nextReading) => {
       const now = performance.now()
 
-      if (nextReading && nextReading.frequency > 0) {
-        rawSamplesRef.current.push({
-          frequency: nextReading.frequency,
-          timestamp: now,
-        })
-        lastConfidenceRef.current = nextReading.confidence
+      const isActiveSound =
+        nextReading !== null &&
+        nextReading.frequency > 0 &&
+        nextReading.rms >= RMS_SILENCE_THRESHOLD
 
+      if (!isActiveSound) {
         if (now - lastUiUpdateRef.current >= UI_UPDATE_MS) {
           lastUiUpdateRef.current = now
-          applyAveragedReading(nextReading.confidence)
+          rawSamplesRef.current = []
+          lastConfidenceRef.current = 0
+          lastRmsRef.current = 0
+          setReading(null)
+          setDetectedNote(null)
         }
         return
       }
 
-      if (rawSamplesRef.current.length > 0) {
-        return
-      }
+      rawSamplesRef.current.push({
+        frequency: nextReading.frequency,
+        timestamp: now,
+      })
+      lastConfidenceRef.current = nextReading.confidence
+      lastRmsRef.current = nextReading.rms
 
       if (now - lastUiUpdateRef.current >= UI_UPDATE_MS) {
         lastUiUpdateRef.current = now
-        setReading(null)
-        setDetectedNote(null)
+        applyAveragedReading(nextReading.confidence, nextReading.rms)
       }
     })
 
@@ -160,11 +171,18 @@ export function usePitchDetector({
         ? clampCents(detectedNote.cents)
         : 0
 
+  const hasActiveSound =
+    reading !== null &&
+    reading.rms >= RMS_SILENCE_THRESHOLD &&
+    reading.frequency > 0
+
   return {
     reading,
-    detectedNote,
-    cents,
-    confidence: reading?.confidence ?? lastConfidenceRef.current,
+    detectedNote: hasActiveSound ? detectedNote : null,
+    cents: hasActiveSound ? cents : 0,
+    confidence: hasActiveSound ? (reading?.confidence ?? 0) : 0,
+    rms: hasActiveSound ? (reading?.rms ?? 0) : 0,
+    hasActiveSound,
     isListening,
     error,
     startMic,

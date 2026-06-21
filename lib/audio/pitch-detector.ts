@@ -74,6 +74,7 @@ export class PitchDetector {
   private stream: MediaStream | null = null
   private audioContext: AudioContext | null = null
   private workletNode: AudioWorkletNode | null = null
+  private analyser: AnalyserNode | null = null
   private pitch: import("aubiojs").Pitch | null = null
   private listeners = new Set<PitchListener>()
   private starting = false
@@ -130,6 +131,8 @@ export class PitchDetector {
     this.silentStreak = 0
     this.workletNode?.disconnect()
     this.workletNode = null
+    this.analyser?.disconnect()
+    this.analyser = null
     this.pitch = null
 
     if (this.audioContext) {
@@ -178,7 +181,13 @@ export class PitchDetector {
       this.workletNode.port.onmessage = (event) =>
         this.handleWorkletMessage(event)
 
+      this.analyser = audioContext.createAnalyser()
+      this.analyser.fftSize = 16384
+      this.analyser.minDecibels = -110
+      this.analyser.maxDecibels = -30
+
       source.connect(this.workletNode)
+      source.connect(this.analyser)
 
       const silentGain = audioContext.createGain()
       silentGain.gain.value = 0
@@ -208,5 +217,9 @@ export class PitchDetector {
 
   get isActive(): boolean {
     return this.stream !== null
+  }
+
+  getSpectrumAnalyser(): AnalyserNode | null {
+    return this.analyser
   }
 }

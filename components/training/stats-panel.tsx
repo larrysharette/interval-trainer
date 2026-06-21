@@ -40,7 +40,7 @@ export function StatsPanel({ stats }: StatsPanelProps) {
             variant="secondary"
             className={cn(
               isImproving &&
-                "border-green-600/30 bg-green-600/10 text-green-700 dark:text-green-400",
+                "border-success/30 bg-success/10 text-success",
               isDeclining &&
                 "border-destructive/30 bg-destructive/10 text-destructive"
             )}

@@ -1,6 +1,8 @@
 "use client"
 
 import { PitchReadout } from "@/components/tuner/pitch-readout"
+import { HoldProgressRing } from "@/components/tuner/hold-progress-ring"
+import { SingLockInPrompt } from "@/components/tuner/sing-lock-in-prompt"
 import { TunerGauge } from "@/components/tuner/tuner-gauge"
 import { Badge } from "@/components/ui/badge"
 import { formatNoteLabel } from "@/lib/audio/pitch"
@@ -11,7 +13,7 @@ import {
   formatSustainDuration,
   type SingGrade,
 } from "@/lib/playground/grading"
-import type { GraderPhase } from "@/hooks/use-sing-target-grader"
+import type { HoldLockPhase } from "@/hooks/use-sing-hold-lock"
 
 type SingGradePanelProps = {
   targetNote: NoteName
@@ -19,10 +21,13 @@ type SingGradePanelProps = {
   frequency: number | null
   confidence: number
   cents: number
-  phase: GraderPhase
+  hasActiveSound: boolean
+  phase: HoldLockPhase
   grade: SingGrade | null
-  liveSustainMs: number
-  isOnTarget: boolean
+  holdProgress: number
+  lockedNote?: NoteName | null
+  onLockIn: () => void
+  onKeepSinging: () => void
 }
 
 function gradeBadgeVariant(
@@ -39,18 +44,23 @@ export function SingGradePanel({
   frequency,
   confidence,
   cents,
+  hasActiveSound,
   phase,
   grade,
-  liveSustainMs,
-  isOnTarget,
+  holdProgress,
+  lockedNote = null,
+  onLockIn,
+  onKeepSinging,
 }: SingGradePanelProps) {
   const targetLabel = formatNoteLabel(targetNote)
+  const isHolding = phase === "holding"
+  const showConfirm = phase === "confirm"
 
   return (
     <div className="flex flex-col gap-4 rounded-none border border-border p-4">
       <p className="text-sm font-medium">
-        Sing {targetLabel} — we&apos;ll grade how quickly you hit it and how
-        long you hold it in tune.
+        Sing {targetLabel} — hold steady for 2 seconds, then lock in your
+        answer.
       </p>
 
       <PitchReadout
@@ -59,35 +69,31 @@ export function SingGradePanel({
         confidence={confidence}
         targetLabel={targetLabel}
         showFrequency={false}
+        displayMode="full"
       />
 
-      <TunerGauge cents={cents} hasSignal={Boolean(frequency)} />
+      <TunerGauge cents={cents} hasSignal={hasActiveSound} />
 
-      {phase === "attempting" ? (
+      <HoldProgressRing progress={holdProgress} visible={isHolding} />
+
+      {showConfirm ? (
+        <SingLockInPrompt
+          detectedNote={lockedNote}
+          showDetectedNote
+          onLockIn={onLockIn}
+          onKeepSinging={onKeepSinging}
+        />
+      ) : phase === "idle" ? (
         <p className="text-center text-sm text-muted-foreground">
-          Sing{" "}
-          <span className="mr-1 font-medium text-foreground">
-            {targetLabel}
-          </span>{" "}
-          when you&apos;re ready…
+          Sing {targetLabel} when you&apos;re ready…
         </p>
-      ) : null}
-
-      {phase === "sustaining" ? (
-        <div className="flex flex-col items-center gap-1 py-1">
-          <p className="text-xs tracking-wide text-muted-foreground uppercase">
-            {isOnTarget ? "Holding" : "Keep singing"}
-          </p>
-          <p className="text-4xl font-semibold tracking-tight tabular-nums">
-            {formatSustainDuration(liveSustainMs)}
-          </p>
-          <p className="text-sm text-muted-foreground">
-            {isOnTarget
-              ? "Stay on target for a higher score"
-              : "Get back on target to keep your streak"}
-          </p>
-        </div>
-      ) : null}
+      ) : isHolding ? (
+        <p className="text-center text-sm text-muted-foreground">
+          Keep singing steadily to fill the ring
+        </p>
+      ) : (
+        <p className="text-center text-sm text-muted-foreground">&nbsp;</p>
+      )}
 
       {phase === "completed" && grade ? (
         <div className="flex flex-col gap-4">

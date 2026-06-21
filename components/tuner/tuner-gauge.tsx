@@ -22,7 +22,10 @@ export function TunerGauge({ cents, hasSignal = false }: TunerGaugeProps) {
 
   useEffect(() => {
     targetCentsRef.current = cents
-  }, [cents])
+    if (!hasSignal) {
+      setDisplayCents(0)
+    }
+  }, [cents, hasSignal])
 
   useEffect(() => {
     let frameId = 0
@@ -61,12 +64,12 @@ export function TunerGauge({ cents, hasSignal = false }: TunerGaugeProps) {
       </div>
       <div className="relative h-3 bg-muted">
         <div className="absolute inset-y-0 left-1/2 w-px -translate-x-1/2 bg-border" />
-        <div className="absolute inset-y-0 left-1/2 w-1/5 -translate-x-1/2 bg-green-600/20" />
+        <div className="absolute inset-y-0 left-1/2 w-1/5 -translate-x-1/2 bg-success/20" />
         <div
           className={cn(
             "absolute top-1/2 size-3 -translate-x-1/2 -translate-y-1/2 rounded-full border will-change-[left]",
             hasSignal && inTune
-              ? "border-green-600 bg-green-600"
+              ? "border-success bg-success"
               : hasSignal
                 ? "border-foreground bg-foreground"
                 : "border-muted-foreground/40 bg-muted-foreground/40"

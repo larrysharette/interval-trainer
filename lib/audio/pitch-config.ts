@@ -16,6 +16,18 @@ export const PITCH_DISPLAY_SMOOTH_MS = 450
 /** Cents tolerance when matching a sung pitch class to the target note */
 export const SING_TOLERANCE_CENTS = 35
 
+/** Confidence threshold to begin the hold timer (latched once crossed) */
+export const SING_CONFIDENCE_THRESHOLD = 0.2
+
+/** How long continuous sound must be held before showing lock-in prompt */
+export const SING_HOLD_MS = 2000
+
+/** Silence gap before resetting hold progress after latch */
+export const SING_SILENCE_RESET_MS = 300
+
+/** RMS below this is treated as silence (matches pitch-detector) */
+export const RMS_SILENCE_THRESHOLD = 0.01
+
 /** How long a sung note must be held before the answer locks in */
 export const SING_HOLD_SECOND_OPTIONS = [2, 3, 5, 7] as const
 export type SingHoldSeconds = (typeof SING_HOLD_SECOND_OPTIONS)[number]

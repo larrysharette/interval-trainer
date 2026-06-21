@@ -57,7 +57,7 @@ export function NotePickerGrid({
                   !isCorrect &&
                   "border-primary/40 bg-primary/5",
                 isCorrect &&
-                  "border-green-600 bg-green-600/15 text-green-700 hover:bg-green-600/20 dark:text-green-400"
+                  "border-success bg-success/15 text-success hover:bg-success/20"
               )}
               disabled={isWrong || isRoundComplete || isInputLocked}
               title={isRoot ? `${note} (root)` : note}

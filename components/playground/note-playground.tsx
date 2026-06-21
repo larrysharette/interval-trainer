@@ -6,13 +6,15 @@ import { MicAccessGate } from "@/components/tuner/mic-access-gate"
 import { MicInputSettings } from "@/components/tuner/mic-input-settings"
 import { NotePickerGrid } from "@/components/playground/note-picker-grid"
 import { SingGradePanel } from "@/components/playground/sing-grade-panel"
+import { SingAnalysisPanel } from "@/components/tuner/sing-analysis-panel"
 import { RootNoteSelect } from "@/components/training/root-note-select"
 import { Button } from "@/components/ui/button"
 import { Separator } from "@/components/ui/separator"
 import { useAudioPlayer } from "@/hooks/use-audio-player"
 import { useMicAccess } from "@/hooks/use-mic-access"
 import { usePitchDetector } from "@/hooks/use-pitch-detector"
-import { useSingTargetGrader } from "@/hooks/use-sing-target-grader"
+import { useSingHoldLock } from "@/hooks/use-sing-hold-lock"
+import { useSingAnalysisToggle } from "@/hooks/use-sing-analysis-toggle"
 import {
   DEFAULT_OCTAVE,
   DEFAULT_ROOT_NOTE,
@@ -28,6 +30,7 @@ export function NotePlayground() {
   const [selectedNote, setSelectedNote] = useState<NoteName | null>(null)
   const [continuousRef, setContinuousRef] = useState(false)
   const [singMode, setSingMode] = useState(true)
+  const [analysisEnabled, setAnalysisEnabled] = useSingAnalysisToggle()
 
   const { previewNote, playContinuousNote, stopContinuousNote } =
     useAudioPlayer()
@@ -47,6 +50,8 @@ export function NotePlayground() {
     detectedNote,
     cents,
     confidence,
+    rms,
+    hasActiveSound,
     isListening,
     restartMic,
   } = usePitchDetector({
@@ -55,21 +60,23 @@ export function NotePlayground() {
     deviceId: micAccess.selectedDeviceId || null,
   })
 
-  const { phase, grade, liveSustainMs, isOnTarget, resetAttempt } =
-    useSingTargetGrader({
-      enabled: pitchEnabled,
-      targetNote: selectedNote,
-      frequency: reading?.frequency ?? null,
-      detectedNote,
-    })
+  const holdLock = useSingHoldLock({
+    enabled: pitchEnabled,
+    targetNote: selectedNote,
+    frequency: reading?.frequency ?? null,
+    detectedNote,
+    confidence,
+    rms,
+    hasActiveSound,
+  })
 
   const handleSelectNote = useCallback(
     async (note: NoteName) => {
       setSelectedNote(note)
-      resetAttempt()
+      holdLock.resetAttempt()
       await previewNote(note, DEFAULT_OCTAVE)
     },
-    [resetAttempt, previewNote]
+    [holdLock.resetAttempt, previewNote]
   )
 
   const handleContinuousToggle = useCallback((checked: boolean) => {
@@ -79,6 +86,10 @@ export function NotePlayground() {
   const handleSingToggle = useCallback((checked: boolean) => {
     setSingMode(checked)
   }, [])
+
+  const handleLockIn = useCallback(() => {
+    holdLock.confirmLockIn()
+  }, [holdLock])
 
   useEffect(() => {
     if (!continuousRef || !selectedNote) {
@@ -117,7 +128,7 @@ export function NotePlayground() {
             type="button"
             variant="outline"
             size="sm"
-            onClick={resetAttempt}
+            onClick={holdLock.resetAttempt}
             disabled={!selectedNote}
           >
             <RotateCcwIcon />
@@ -149,17 +160,27 @@ export function NotePlayground() {
               />
 
               {selectedNote ? (
-                <SingGradePanel
-                  targetNote={selectedNote}
-                  detectedNote={detectedNote}
-                  frequency={reading?.frequency ?? null}
-                  confidence={confidence}
-                  cents={cents}
-                  phase={phase}
-                  grade={grade}
-                  liveSustainMs={liveSustainMs}
-                  isOnTarget={isOnTarget}
-                />
+                <>
+                  <SingGradePanel
+                    targetNote={selectedNote}
+                    detectedNote={detectedNote}
+                    frequency={reading?.frequency ?? null}
+                    confidence={confidence}
+                    cents={cents}
+                    hasActiveSound={hasActiveSound}
+                    phase={holdLock.phase}
+                    grade={holdLock.grade}
+                    holdProgress={holdLock.holdProgress}
+                    lockedNote={holdLock.lockedNote}
+                    onLockIn={handleLockIn}
+                    onKeepSinging={holdLock.dismissConfirm}
+                  />
+                  <SingAnalysisPanel
+                    enabled={analysisEnabled}
+                    onEnabledChange={setAnalysisEnabled}
+                    micReady={pitchEnabled}
+                  />
+                </>
               ) : (
                 <p className="text-sm text-muted-foreground">
                   Select a note above to start a sing attempt.

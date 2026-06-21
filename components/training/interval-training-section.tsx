@@ -11,9 +11,6 @@ import { TrainingGradePanel } from "@/components/training/training-grade-panel"
 import {
   Card,
   CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
 } from "@/components/ui/card"
 import { Separator } from "@/components/ui/separator"
 import { useAudioPlayer } from "@/hooks/use-audio-player"
@@ -155,15 +152,8 @@ export function IntervalTrainingSection() {
   } = useTrainingGame(gameOptions)
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Interval Training</CardTitle>
-        <CardDescription>
-          Identify the interval between two notes. Intervals are played from
-          your chosen root. Clues compare interval width, not individual notes.
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-6">
+    <Card className="shadow-sm">
+      <CardContent className="flex flex-col gap-6 pt-(--card-spacing)">
         <TrainingControls
           autoRepeat={autoRepeat}
           difficulty={difficulty}

@@ -41,14 +41,14 @@ export function TrainingClueBanner({
       className={cn(
         "flex flex-wrap items-center justify-center gap-2 rounded-md border px-4 py-2 text-sm font-medium",
         isHigher
-          ? "border-amber-600/30 bg-amber-600/10 text-amber-700 dark:text-amber-400"
-          : "border-sky-600/30 bg-sky-600/10 text-sky-700 dark:text-sky-400"
+          ? "border-warning/30 bg-warning/10 text-warning-foreground"
+          : "border-border bg-muted text-muted-foreground"
       )}
     >
       {isHigher ? (
-        <ArrowUpIcon className="size-4" />
+        <ArrowUpIcon className="size-4" aria-hidden />
       ) : (
-        <ArrowDownIcon className="size-4" />
+        <ArrowDownIcon className="size-4" aria-hidden />
       )}
       <span>{label}</span>
       <span className="text-xs font-normal opacity-80">— {hint}</span>

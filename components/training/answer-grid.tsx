@@ -45,9 +45,9 @@ export function AnswerGrid<T extends string>({
             type="button"
             variant={isWrong ? "destructive" : "outline"}
             className={cn(
-              "h-auto min-h-10 py-2",
+              "h-auto min-h-11 py-2",
               isCorrect &&
-                "border-green-600 bg-green-600/15 text-green-700 hover:bg-green-600/20 dark:text-green-400"
+                "border-success bg-success/15 text-success hover:bg-success/20"
             )}
             disabled={isWrong || isRoundComplete || isInputLocked}
             title={option.label}
